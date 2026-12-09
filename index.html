@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aether Drift — Procedural 3D Drone Flight</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2316202e' stroke='%237ad7ff' stroke-width='2.5'/%3E%3Cpath d='M9 9l14 14M23 9L9 23' stroke='%23f3f6fb' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%237ad7ff'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="scene-canvas" aria-label="Interactive 3D procedural drone flight canvas"></canvas>
+
+    <!-- Subtle FPV horizon reticle (only active in FPV mode when HUD is visible) -->
+    <div id="fpv-reticle" class="fpv-reticle" aria-hidden="true">
+      <div class="fpv-reticle__pitch-ladder">
+        <span class="fpv-reticle__wing fpv-reticle__wing--left"></span>
+        <span class="fpv-reticle__dot"></span>
+        <span class="fpv-reticle__wing fpv-reticle__wing--right"></span>
+      </div>
+    </div>
+
+    <!-- Minimalist Glassmorphic HUD -->
+    <div id="hud" class="hud" role="region" aria-label="Flight HUD and Controls">
+      <!-- Top Bar -->
+      <header class="hud__top">
+        <div class="hud__cluster">
+          <div class="glass-card brand-card">
+            <div class="brand-card__title-row">
+              <span class="brand-card__dot" aria-hidden="true"></span>
+              <h1 class="brand-card__title">AETHER DRIFT</h1>
+            </div>
+            <div class="brand-card__meta">
+              <span class="seed-label">SEED <strong id="hud-seed">4219</strong></span>
+              <button
+                id="btn-seed"
+                class="icon-btn"
+                type="button"
+                title="Generate new landscape seed (R)"
+                aria-label="Generate new landscape seed"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                  <path d="M16 16h5v5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-card telemetry-card" aria-label="Flight telemetry">
+            <div class="telemetry-item">
+              <span class="telemetry-item__label">ALT</span>
+              <span class="telemetry-item__value"><span id="hud-alt">026</span><small>m</small></span>
+            </div>
+            <div class="telemetry-divider" aria-hidden="true"></div>
+            <div class="telemetry-item">
+              <span class="telemetry-item__label">SPD</span>
+              <span class="telemetry-item__value"><span id="hud-spd">00.0</span><small>m/s</small></span>
+            </div>
+            <div class="telemetry-divider" aria-hidden="true"></div>
+            <div class="telemetry-item">
+              <span class="telemetry-item__label">HDG</span>
+              <span class="telemetry-item__value"><span id="hud-hdg">000°</span><small id="hud-cardinal">N</small></span>
+            </div>
+            <div class="telemetry-divider" aria-hidden="true"></div>
+            <div class="telemetry-item telemetry-item--points">
+              <span class="telemetry-item__label">PTS</span>
+              <span class="telemetry-item__value"><span id="hud-points">0</span></span>
+            </div>
+          </div>
+        </div>
+
+        <nav class="glass-card env-switcher" aria-label="Environment atmosphere presets">
+          <button class="env-pill is-active" type="button" data-env="alpine" aria-pressed="true" title="Alpine Morning (1)">
+            <span class="env-pill__swatch" style="--swatch: #6ca8dc" aria-hidden="true"></span>
+            <span class="env-pill__name">Alpine Morning</span>
+          </button>
+          <button class="env-pill" type="button" data-env="golden" aria-pressed="false" title="Golden Hour (2)">
+            <span class="env-pill__swatch" style="--swatch: #f2a86b" aria-hidden="true"></span>
+            <span class="env-pill__name">Golden Hour</span>
+          </button>
+          <button class="env-pill" type="button" data-env="misty" aria-pressed="false" title="Misty Highlands (3)">
+            <span class="env-pill__swatch" style="--swatch: #8fa3ad" aria-hidden="true"></span>
+            <span class="env-pill__name">Misty Highlands</span>
+          </button>
+          <button class="env-pill" type="button" data-env="dunes" aria-pressed="false" title="Off-World Dunes (4)">
+            <span class="env-pill__swatch" style="--swatch: #d97752" aria-hidden="true"></span>
+            <span class="env-pill__name">Off-World Dunes</span>
+          </button>
+          <span class="env-divider" aria-hidden="true"></span>
+          <button id="btn-env-auto" class="env-pill env-pill--auto is-active" type="button" aria-pressed="true" title="Toggle automatic atmosphere cycling">
+            <span class="env-pill__name">Auto</span>
+          </button>
+        </nav>
+      </header>
+
+      <!-- Bottom Bar -->
+      <footer class="hud__bottom">
+        <div class="hud__bottom-left">
+          <nav class="glass-card aircraft-switcher" aria-label="Aircraft selector">
+            <button class="aircraft-pill is-active" type="button" data-aircraft="drone" aria-pressed="true" title="Zen Quadcopter">
+              Quadcopter
+            </button>
+            <button class="aircraft-pill" type="button" data-aircraft="a380" aria-pressed="false" title="Airbus A380-800">
+              A380-800
+            </button>
+            <button class="aircraft-pill" type="button" data-aircraft="rafale" aria-pressed="false" title="Dassault Rafale">
+              Rafale
+            </button>
+            <button class="aircraft-pill" type="button" data-aircraft="global7500" aria-pressed="false" title="Bombardier Global 7500">
+              Global 7500
+            </button>
+            <button class="aircraft-pill" type="button" data-aircraft="bell407" aria-pressed="false" title="Bell 407 Helicopter">
+              Bell 407
+            </button>
+            <button class="aircraft-pill" type="button" data-aircraft="wright" aria-pressed="false" title="Wright Flyer (1903)">
+              Wright Flyer
+            </button>
+          </nav>
+
+          <div class="glass-card mode-bar" role="toolbar" aria-label="Flight mode controls">
+            <button id="btn-camera" class="mode-pill" type="button" aria-pressed="false" title="Toggle Chase / FPV Camera (C)">
+              <span class="mode-pill__key">C</span>
+              <span id="label-camera" class="mode-pill__text">Chase Cam</span>
+            </button>
+
+            <button id="btn-autopilot" class="mode-pill" type="button" aria-pressed="false" title="Toggle Zen Autopilot (F)">
+              <span class="mode-pill__key">F</span>
+              <span id="label-autopilot" class="mode-pill__text">Zen Autopilot</span>
+            </button>
+
+            <button id="btn-audio" class="mode-pill" type="button" aria-pressed="false" title="Toggle Procedural Audio (M)">
+              <span class="mode-pill__key">M</span>
+              <span id="label-audio" class="mode-pill__text">Sound Off</span>
+            </button>
+
+            <button id="btn-hide-ui" class="mode-pill" type="button" aria-pressed="false" title="Hide or Show HUD (H)">
+              <span class="mode-pill__key">H</span>
+              <span id="label-hide-ui" class="mode-pill__text">Hide UI</span>
+            </button>
+          </div>
+        </div>
+
+        <aside id="legend-card" class="glass-card legend-card" aria-label="Keyboard controls legend">
+          <button
+            id="btn-legend-toggle"
+            class="legend-card__header"
+            type="button"
+            aria-expanded="true"
+            aria-controls="legend-body"
+          >
+            <span class="legend-card__title">Controls</span>
+            <svg class="legend-card__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div id="legend-body" class="legend-card__body">
+            <div class="legend-row"><kbd>W S / ↑ ↓</kbd><span>Pitch</span></div>
+            <div class="legend-row"><kbd>A D</kbd><span>Rotate Yaw</span></div>
+            <div class="legend-row"><kbd>← →</kbd><span>Slide Left / Right</span></div>
+            <div class="legend-row"><kbd>Space / Shift</kbd><span>Ascend / Descend</span></div>
+            <div class="legend-row"><kbd>V</kbd><span>Switch Aircraft</span></div>
+            <div class="legend-row"><kbd>1–4</kbd><span>Atmosphere</span></div>
+            <div class="legend-row"><kbd>C / F / M / H</kbd><span>Cam / Auto / Audio / UI</span></div>
+          </div>
+        </aside>
+      </footer>
+    </div>
+
+    <!-- Transient subtle status toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

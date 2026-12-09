@@ -1,0 +1,19 @@
+{
+  "name": "zen-drone-flight",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Minimalist procedural 3D drone flight demonstration inspired by slowroads.io",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "simplex-noise": "^4.0.3",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}
